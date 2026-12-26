@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1] - 2026-12-26
+
+### Highlights
+- Require workspace trust before starting the extension.
+
+### Under the hood
+- Restrict CLI path, environment, flags, sandbox, and mode to machine scope.
+
 ## [0.18.0] - 2026-12-26
 
 ### Highlights
