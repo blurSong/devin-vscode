@@ -6971,6 +6971,7 @@ export class ChatController implements AcpHost {
     const nonce = getNonce();
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "dist", "webview.js"));
     const mermaidUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "dist", "mermaid.js"));
+    const katexStyleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "dist", "katex.css"));
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "main.css"));
     const codiconUri = webview.asWebviewUri(
       vscode.Uri.joinPath(this.context.extensionUri, "media", "codicon", "codicon.css")
@@ -7004,6 +7005,7 @@ export class ChatController implements AcpHost {
   <meta http-equiv="Content-Security-Policy" content="${csp}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link href="${codiconUri}" rel="stylesheet" />
+  <link href="${katexStyleUri}" rel="stylesheet" />
   <link href="${styleUri}" rel="stylesheet" />
   ${typographyStyleTag(this.typographyScope())}
   <title>Devin</title>

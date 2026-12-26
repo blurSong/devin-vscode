@@ -2352,6 +2352,34 @@ body.vscode-high-contrast-light .queued-bubble { border: 1px dotted var(--vscode
   margin-bottom: 0;
 }
 
+.bubble strong,
+.bubble b,
+.thinking-item-content strong,
+.thinking-item-content b,
+.subagent-prose-content strong,
+.subagent-prose-content b,
+.subagent-section-body strong,
+.subagent-section-body b {
+  font-weight: 700;
+}
+
+.katex {
+  font-size: 1.1em;
+}
+
+.math-block,
+.math-display-inline {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.math-block .katex-display,
+.math-display-inline .katex-display {
+  margin: 0.65em 0;
+}
+
 .bubble pre {
   position: relative;
   background: var(--vscode-textCodeBlock-background);
