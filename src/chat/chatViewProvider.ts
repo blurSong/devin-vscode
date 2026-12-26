@@ -56,6 +56,7 @@ import {
 import { StatusBar } from "../ui/statusBar";
 import { affectsTypographyConfiguration, readTypography, typographyStyleTag } from "../ui/typography";
 import { checkHealth, CliHealth, loginShellEnv } from "../cli/locate";
+import { readMachineSetting } from "../cli/machineConfig";
 import { cachedFamilies, familyOf, listModelFamilies, ModelFamily } from "../cli/models";
 import { fusionIdentity, fusionModelKey, modelIdentity } from "../cli/modelId";
 import { lockOwner, removeLock } from "../cli/sessionLocks";
@@ -2078,7 +2079,7 @@ export class ChatController implements AcpHost {
 
   private async runHealthCheck(): Promise<void> {
     const startedAt = Date.now();
-    const setting = this.cfg().get<string>("cliPath", "devin") || "devin";
+    const setting = readMachineSetting<string>("cliPath", "devin") || "devin";
     this.health = await checkHealth(setting);
     this.resolvedCli = this.health.path || "devin";
     this.env = await loginShellEnv();
@@ -2126,7 +2127,7 @@ export class ChatController implements AcpHost {
   // --- Session management --------------------------------------------------
 
   private extraArgs(): string[] {
-    const v = this.cfg().get<string[]>("extraArgs", []);
+    const v = readMachineSetting<string[]>("extraArgs", []);
     return Array.isArray(v) ? v.map(String) : [];
   }
 
@@ -2139,11 +2140,11 @@ export class ChatController implements AcpHost {
   // its own login shell, so handing it a whole cached environment would put a
   // stale copy of that shell's own variables back over it.
   private configuredEnv(): Record<string, string> {
-    const extra = this.cfg().get<Record<string, string>>("env", {}) || {};
+    const extra = readMachineSetting<Record<string, string>>("env", {}) || {};
     // `devin acp` has no --sandbox flag: the env var is the only way in, which is
     // why the sandbox rows in the settings panel did nothing on their own. Set
     // before `devin.env` so an explicit DEVIN_SANDBOX there still wins.
-    const sandbox: Record<string, string> = this.cfg().get<boolean>("sandbox", false) ? { DEVIN_SANDBOX: "1" } : {};
+    const sandbox: Record<string, string> = readMachineSetting<boolean>("sandbox", false) ? { DEVIN_SANDBOX: "1" } : {};
     return { ...sandbox, ...extra };
   }
 
@@ -3888,7 +3889,7 @@ export class ChatController implements AcpHost {
     // permission for.
     const live = this.active();
     if (this.pendingModelConfig && this.pendingModelConfig.rt === live) return;
-    const mode = live?.mode || this.currentMode || this.cfg().get<string>("defaultMode", DEFAULT_MODE);
+    const mode = live?.mode || this.currentMode || readMachineSetting<string>("defaultMode", DEFAULT_MODE);
     const model = live?.model || this.currentModel || this.cfg().get<string>("defaultModel", "");
     const options = live?.configOptions;
     const thought = thoughtOption(options);
@@ -3911,7 +3912,7 @@ export class ChatController implements AcpHost {
   }
 
   private async applyDefaults(rt: Runtime, res: NewSessionResult): Promise<void> {
-    const mode = this.cfg().get<string>("defaultMode", DEFAULT_MODE);
+    const mode = readMachineSetting<string>("defaultMode", DEFAULT_MODE);
     const model = this.cfg().get<string>("defaultModel", "");
     const thoughtLevel = this.cfg().get<string>("defaultThoughtLevel", "");
     const speed = this.cfg().get<string>("defaultSpeed", "");
@@ -3981,7 +3982,7 @@ export class ChatController implements AcpHost {
     // write can fail (e.g. no workspace open) and that must never be what stops
     // the mode reaching the agent.
     try {
-      await this.cfg().update("defaultMode", mode, vscode.ConfigurationTarget.Workspace);
+      await this.cfg().update("defaultMode", mode, vscode.ConfigurationTarget.Global);
     } catch (err) {
       this.log(`[set-mode-persist-failed] ${err instanceof Error ? err.message : String(err)}`);
     }
