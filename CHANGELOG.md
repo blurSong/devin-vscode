@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.0] - 2026-12-26
+
+### Highlights
+- Follow VS Code chat and editor font settings across chat and settings panels.
+- Open VS Code font settings directly from the Devin settings page.
+- Render inline and block TeX formulas with KaTeX in chat messages.
+- Render double asterisk bold text cleanly with CJK characters and punctuation.
+
 ## [0.17.3] - 2026-11-25
 
 ### Highlights
