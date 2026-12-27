@@ -54,6 +54,7 @@ import {
   writeJson
 } from "./messageState";
 import { StatusBar } from "../ui/statusBar";
+import { affectsTypographyConfiguration, readTypography, typographyStyleTag } from "../ui/typography";
 import { checkHealth, CliHealth, loginShellEnv } from "../cli/locate";
 import { cachedFamilies, familyOf, listModelFamilies, ModelFamily } from "../cli/models";
 import { fusionIdentity, fusionModelKey, modelIdentity } from "../cli/modelId";
@@ -527,7 +528,7 @@ export class ChatController implements AcpHost {
       // changed in the Settings editor applies to an open chat straight away
       // instead of waiting for the next session event.
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("devin")) this.postCapabilities();
+        if (e.affectsConfiguration("devin") || affectsTypographyConfiguration(e)) this.postCapabilities();
       })
     );
   }
@@ -6260,6 +6261,11 @@ export class ChatController implements AcpHost {
     }
   }
 
+  private typographyScope(): vscode.Uri | undefined {
+    const cwd = this.active()?.cwd;
+    return cwd ? vscode.Uri.file(cwd) : vscode.workspace.workspaceFolders?.[0]?.uri;
+  }
+
   // Tell the webview which optional features are available/enabled so it can
   // gate edit-in-place, checkpoints, and undo.
   private postCapabilities(): void {
@@ -6285,7 +6291,8 @@ export class ChatController implements AcpHost {
       panelSide: this.cfg().get<string>("sessionsPanel.side", "right"),
       sendWhileWorking: this.cfg().get<string>("sendWhileWorking", "steer"),
       surface: this.kind,
-      sessionList: this.sessionListCaps()
+      sessionList: this.sessionListCaps(),
+      typography: readTypography(this.typographyScope())
     });
   }
 
@@ -6998,6 +7005,7 @@ export class ChatController implements AcpHost {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link href="${codiconUri}" rel="stylesheet" />
   <link href="${styleUri}" rel="stylesheet" />
+  ${typographyStyleTag(this.typographyScope())}
   <title>Devin</title>
 </head>
 <body data-logo="${logoUri}" data-model-icons="${modelIcons}" data-mermaid-src="${mermaidUri}" data-nonce="${nonce}" data-surface="${this.kind}">

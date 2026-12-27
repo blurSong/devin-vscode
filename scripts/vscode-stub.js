@@ -52,11 +52,15 @@ const Disposable = { from: (...items) => ({ dispose: () => items.forEach((i) => 
 
 const commands = {
   registered: new Map(),
+  executed: [],
   registerCommand(id, fn) {
     commands.registered.set(id, fn);
     return { dispose: () => commands.registered.delete(id) };
   },
-  executeCommand: async () => undefined
+  executeCommand: async (id, ...args) => {
+    commands.executed.push([id, ...args]);
+    return undefined;
+  }
 };
 
 // Enough of `workspace.fs` for the working set to be written and read back, which
@@ -174,8 +178,25 @@ const languages = {
     : [...languages.diagnostics].map(([p, list]) => [Uri.file(p), list]))
 };
 
-workspace.getConfiguration = () => ({
-  get: (_key, fallback) => (globalThis.__dvConfig && _key in globalThis.__dvConfig ? globalThis.__dvConfig[_key] : fallback),
+workspace.getConfiguration = (section) => ({
+  get: (_key, fallback) => {
+    const cfg = globalThis.__dvConfig;
+    if (!cfg) return fallback;
+    const scoped = section ? `${section}.${_key}` : _key;
+    if (scoped in cfg) return cfg[scoped];
+    if (!section || section === "devin") {
+      if (_key in cfg) return cfg[_key];
+    }
+    return fallback;
+  },
+  inspect: (_key) => {
+    const cfg = globalThis.__dvConfig;
+    if (!cfg) return undefined;
+    const scoped = section ? `${section}.${_key}` : _key;
+    if (scoped in cfg) return { key: scoped, globalValue: cfg[scoped] };
+    if ((!section || section === "devin") && _key in cfg) return { key: scoped, globalValue: cfg[_key] };
+    return undefined;
+  },
   update: async () => undefined
 });
 
