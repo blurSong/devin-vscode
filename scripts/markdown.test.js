@@ -123,8 +123,12 @@ test("currency, shell variables, code spans, and untrusted TeX commands stay saf
 
 test("the chat webview and packaged assets render bold CJK and TeX formulas end to end", async () => {
   const m = createManager();
-  m.resolveSidebar();
-  assert.match(m.sidebarWebview.html, /katex\.css/, "chat webview must link katex.css");
+  try {
+    m.resolveSidebar();
+    assert.match(m.sidebarWebview.html, /katex\.css/, "chat webview must link katex.css");
+  } finally {
+    await m.dispose();
+  }
 
   assert.ok(fs.existsSync(path.join(ROOT, "dist", "katex.css")), "dist/katex.css must be built");
   const woff2 = fs.readdirSync(path.join(ROOT, "dist", "fonts")).filter((f) => f.endsWith(".woff2"));

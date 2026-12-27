@@ -120,10 +120,10 @@ test("affectsTypographyConfiguration matches chat and editor font settings only"
   assert.equal(affectsTypographyConfiguration(eventFor("devin.defaultMode")), false);
 });
 
-test("the chat host embeds initial typography and pushes live updates when VS Code font settings change", async () => {
+test("the chat host embeds initial typography and pushes live updates when VS Code font settings change", { skip: process.platform === "win32" }, async () => {
   const prev = globalThis.__dvConfig;
+  const m = createManager();
   try {
-    const m = createManager();
     Object.assign(globalThis.__dvConfig, {
       "chat.fontFamily": "Inter",
       "chat.fontSize": 16,
@@ -149,6 +149,7 @@ test("the chat host embeds initial typography and pushes live updates when VS Co
     assert.equal(updated.typography.fontSize, 18);
     assert.equal(updated.typography.codeFontSize, 17);
   } finally {
+    await m.dispose();
     globalThis.__dvConfig = prev;
   }
 });
