@@ -42,6 +42,12 @@
     "onWebviewPanel:devin.chatEditor",
     "onWebviewPanel:devin.settings"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Devin runs the local Devin CLI, workspace MCP servers, and configured hooks, which requires a trusted workspace."
+    }
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -344,6 +350,7 @@
       "properties": {
         "devin.cliPath": {
           "type": "string",
+          "scope": "machine",
           "default": "devin",
           "description": "Path to the Devin CLI executable. Use an absolute path if it is not on your PATH."
         },
@@ -392,6 +399,7 @@
         },
         "devin.defaultMode": {
           "type": "string",
+          "scope": "machine",
           "enum": [
             "accept-edits",
             "smart",
@@ -411,6 +419,7 @@
         },
         "devin.sandbox": {
           "type": "boolean",
+          "scope": "machine",
           "default": false,
           "markdownDescription": "Run the agent's commands in the Devin CLI's process sandbox (research preview), so they can only write inside the workspace and the paths you have granted. Applies to chats started after you change it. Needs `devin sandbox setup` to have been run once on this machine."
         },
@@ -572,6 +581,7 @@
         },
         "devin.extraArgs": {
           "type": "array",
+          "scope": "machine",
           "items": {
             "type": "string"
           },
@@ -580,6 +590,7 @@
         },
         "devin.env": {
           "type": "object",
+          "scope": "machine",
           "additionalProperties": {
             "type": "string"
           },

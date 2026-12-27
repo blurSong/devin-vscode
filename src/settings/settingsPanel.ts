@@ -23,6 +23,7 @@ import { CliContext, isPlainCliName, listPlugins, listSkills, mcpAdd, mcpVerb, M
 import { withQuerySession } from "../acp/queryClient";
 import { LoadedHook, LoadedRule } from "../acp/types";
 import { checkHealth, loginShellEnv } from "../cli/locate";
+import { readMachineSetting } from "../cli/machineConfig";
 import { listModelFamilies } from "../cli/models";
 import { affectsTypographyConfiguration, readTypography, typographyStyleTag } from "../ui/typography";
 
@@ -230,14 +231,14 @@ export class SettingsPanel {
     if (!this.cliPending) {
       const generation = this.cliGeneration;
       this.cliPending = (async () => {
-        const setting = vscode.workspace.getConfiguration("devin").get<string>("cliPath", "devin") || "devin";
+        const setting = readMachineSetting<string>("cliPath", "devin") || "devin";
         const [health, env] = await Promise.all([checkHealth(setting), loginShellEnv()]);
         if (generation !== this.cliGeneration) {
           // The setting changed while this was running, so it answers for a path the user
           // has already corrected. Another resolve is on its way.
           return;
         }
-        const extra = vscode.workspace.getConfiguration("devin").get<Record<string, string>>("env", {}) || {};
+        const extra = readMachineSetting<Record<string, string>>("env", {}) || {};
         this.cli = { cliPath: health.path || "devin", env: { ...env, ...extra }, cwd: this.root() };
         this.cliResolved = true;
       })();
