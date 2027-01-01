@@ -313,7 +313,8 @@ function mathInline(state, silent) {
         return false;
       }
       const afterChar = end + 1 < max ? src.charCodeAt(end + 1) : 0;
-      if (isAsciiWordOrDollar(afterChar) || afterChar === 0x5f) {
+      // A dollar starting a shell expansion cannot also close this formula.
+      if (isAsciiWordOrDollar(afterChar) || afterChar === 0x5f || afterChar === 0x7b || afterChar === 0x28) {
         return false;
       }
       const content = src.slice(pos + 1, end);

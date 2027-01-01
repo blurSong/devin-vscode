@@ -72,6 +72,8 @@ test("TeX inline and block math render via KaTeX without mangling underscores or
   // Bold wrapping inline math.
   const boldMath = renderMarkdownInline("复杂度为**$O(N \\log N)$**级别");
   assert.match(boldMath, /<strong><span class="katex">/);
+  assert.match(renderMarkdownInline("${x}$"), /class="katex"/);
+  assert.match(renderMarkdownInline("$(x+1)$"), /class="katex"/);
 
   // LaTeX \(...\) and \[...\] delimiters.
   assert.match(renderMarkdown("Inline \\( \\frac{a}{b} \\) formula."), /class="katex"/);
@@ -106,13 +108,15 @@ test("currency, shell variables, code spans, and untrusted TeX commands stay saf
     "The range is $5-$10 or $5/$10 per MTok.",
     "Compare ($50)/($60) across tiers.",
     "Export $HOME/bin:$PATH/bin in bash.",
+    "export PATH=${HOME}/bin:${PATH}",
+    'Use $(pwd)/$(basename "$HOME") as the path.',
     "Escaped \\$x + \\$y stays literal.",
     "Inline code `$x_1 + x_2$` stays code.",
     "```bash\necho \"$a + $b\"\n```"
   ];
   for (const sample of nonMath) {
     const html = renderMarkdown(sample);
-    assert.ok(!html.includes('class="katex"'), `unexpected KaTeX match in: ${sample}`);
+    assert.ok(!/class="katex(?:-error)?"/.test(html), `unexpected KaTeX match in: ${sample}`);
   }
 
   // Untrusted commands like javascript: links must never emit executable anchors.

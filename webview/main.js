@@ -4982,6 +4982,8 @@ import { createWorkingMark } from "./workingMark.js";
         securityLevel: "strict",
         theme: dark ? "dark" : "default",
         fontFamily,
+        fontSize: uiBaseFontSize,
+        themeVariables: { fontSize: `${uiBaseFontSize}px` },
         // A diagram it cannot parse must throw and clean up after itself.
         // Left to draw its own error, it paints a bomb and "Syntax error in
         // text" into the temporary node it hung off document.body and then
@@ -5016,27 +5018,39 @@ import { createWorkingMark } from "./workingMark.js";
   // Upgrade any completed mermaid source blocks in `container` to rendered SVG.
   // Called on turn finalisation, so the fence is closed and the source stable.
   let mermaidSeq = 0;
-  function renderMermaid(container) {
+  let mermaidTypography = "";
+  let mermaidTypographyVersion = 0;
+  function renderMermaid(container, refresh = false) {
     if (!container) return;
-    const blocks = [...container.querySelectorAll("pre.mermaid-src:not([data-mermaid-done])")];
+    const selector = refresh
+      ? ".mermaid-diagram:not([data-mermaid-done])"
+      : "pre.mermaid-src:not([data-mermaid-done])";
+    const blocks = [...container.querySelectorAll(selector)];
     if (!blocks.length) return;
     loadMermaid().then((m) => {
-      configureMermaid(m);
-      blocks.forEach((pre) => {
-        if (pre.dataset.mermaidDone) return;
-        pre.dataset.mermaidDone = "1";
-        const codeEl = pre.querySelector("code");
-        const src = (codeEl ? codeEl.textContent : pre.textContent) || "";
-        const id = "mmd-" + (++mermaidSeq);
-        Promise.resolve()
-          .then(() => m.render(id, src))
-          .then(({ svg }) => {
-            const wrap = document.createElement("div");
-            wrap.className = "mermaid-diagram";
-            wrap.innerHTML = svg;
-            pre.replaceWith(wrap);
-          })
-          .catch(() => { pre.classList.add("mermaid-error"); });
+      blocks.forEach(async (block) => {
+        if (block.dataset.mermaidDone || !block.isConnected) return;
+        block.dataset.mermaidDone = "1";
+        const codeEl = block.querySelector("code");
+        const src = block.dataset.mermaidSource ?? ((codeEl ? codeEl.textContent : block.textContent) || "");
+        try {
+          let svg;
+          let version;
+          do {
+            version = mermaidTypographyVersion;
+            configureMermaid(m);
+            ({ svg } = await m.render("mmd-" + (++mermaidSeq), src));
+            if (!block.isConnected) return;
+          } while (version !== mermaidTypographyVersion);
+          const wrap = document.createElement("div");
+          wrap.className = "mermaid-diagram";
+          wrap.dataset.mermaidSource = src;
+          wrap.innerHTML = svg;
+          block.replaceWith(wrap);
+        } catch {
+          block.classList.add("mermaid-error");
+          if (block.classList.contains("mermaid-diagram")) delete block.dataset.mermaidDone;
+        }
       });
     }).catch(() => { /* mermaid unavailable: leave the source blocks in place */ });
   }
@@ -9390,6 +9404,12 @@ import { createWorkingMark } from "./workingMark.js";
     if (caps.typography !== undefined) {
       uiBaseFontSize = applyTypography(document, caps.typography);
       autosize();
+      const typography = JSON.stringify([caps.typography?.fontFamily || "", uiBaseFontSize]);
+      if (typography !== mermaidTypography) {
+        mermaidTypography = typography;
+        mermaidTypographyVersion++;
+        renderMermaid(el.thread, true);
+      }
     }
     el.inputBox.classList.toggle("busy", busy && caps.progressBorder);
     paintUsage();

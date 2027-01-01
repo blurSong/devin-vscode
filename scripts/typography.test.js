@@ -156,6 +156,7 @@ test("the chat host embeds initial typography and pushes live updates when VS Co
 
 test("the chat webview applies typography variables and scales interactive controls and Mermaid", async () => {
   let mermaidInit = null;
+  const mermaidRenders = [];
   const h = createHarness({
     beforeLoad(win) {
       win.document.body.dataset.mermaidSrc = "mermaid.js";
@@ -165,7 +166,10 @@ test("the chat webview applies typography variables and scales interactive contr
         if (node && node.tagName === "SCRIPT" && node.src.includes("mermaid.js")) {
           win.__mermaid = {
             initialize: (cfg) => { mermaidInit = cfg; },
-            render: async (_id, src) => ({ svg: `<svg data-src="${src.length}"></svg>` })
+            render: async (_id, src) => {
+              mermaidRenders.push({ src, config: mermaidInit });
+              return { svg: `<svg data-font-size="${mermaidInit.themeVariables?.fontSize}"></svg>` };
+            }
           };
           setTimeout(() => node.onload && node.onload(), 0);
         }
@@ -178,15 +182,13 @@ test("the chat webview applies typography variables and scales interactive contr
   h.post({ type: "ready" });
   h.post({ type: "body", body: "thread" });
   h.post(fixture.options());
-  h.post({
-    type: "capabilities",
-    typography: {
-      fontFamily: "IBM Plex Sans",
-      fontSize: 18,
-      codeFontFamily: "JetBrains Mono",
-      codeFontSize: 16
-    }
-  });
+  const typography = {
+    fontFamily: "IBM Plex Sans",
+    fontSize: 18,
+    codeFontFamily: "JetBrains Mono",
+    codeFontSize: 16
+  };
+  h.post({ type: "capabilities", typography });
   await h.settle(20);
 
   const styleEl = h.document.getElementById("dv-typography");
@@ -214,10 +216,75 @@ test("the chat webview applies typography variables and scales interactive contr
   h.post({ type: "userMessage", text: "draw" });
   h.post({ type: "assistantStart" });
   h.post({ type: "assistantChunk", text: "```mermaid\ngraph TD;\nA-->B;\n```\n" });
+  h.post({ type: "capabilities", typography: { ...typography, fontSize: 19 } });
+  assert.equal(h.document.querySelector('script[src="mermaid.js"]'), null, "font changes leave streaming diagrams as source");
+  h.post({ type: "capabilities", typography });
   h.post({ type: "assistantEnd" });
-  assert.ok(await h.until(() => mermaidInit !== null, 1000), "Mermaid initialized");
+  assert.ok(await h.until(() => h.document.querySelector(".mermaid-diagram"), 1000), "Mermaid rendered");
   assert.match(mermaidInit.fontFamily, /^IBM Plex Sans,/);
+  assert.equal(mermaidInit.themeVariables?.fontSize, "18px");
+
+  h.post({
+    type: "capabilities",
+    typography: { fontFamily: "Georgia", fontSize: 22, codeFontFamily: "monospace", codeFontSize: 16 }
+  });
+  assert.ok(await h.until(() =>
+    h.document.querySelector(".mermaid-diagram svg")?.dataset.fontSize === "22px", 1000
+  ), "existing diagrams follow font changes");
+  assert.equal(mermaidRenders.length, 2);
+  assert.equal(mermaidRenders[1].src, mermaidRenders[0].src);
+  assert.match(mermaidRenders[1].config.fontFamily, /^Georgia,/);
   assert.equal(h.errors().length, 0);
+});
+
+test("font changes during a Mermaid render cannot leave a stale diagram", async () => {
+  let config;
+  let finishFirst;
+  const renderedSizes = [];
+  const h = createHarness({
+    beforeLoad(win) {
+      win.document.body.dataset.mermaidSrc = "mermaid.js";
+      const append = win.document.head.appendChild.bind(win.document.head);
+      win.document.head.appendChild = (node) => {
+        const result = append(node);
+        if (node.tagName === "SCRIPT" && node.src.includes("mermaid.js")) {
+          win.__mermaid = {
+            initialize: (value) => { config = value; },
+            render: (_id, _src) => {
+              const size = config.themeVariables?.fontSize;
+              renderedSizes.push(size);
+              const value = { svg: `<svg data-font-size="${size}"></svg>` };
+              return renderedSizes.length === 1
+                ? new Promise((resolve) => { finishFirst = () => resolve(value); })
+                : Promise.resolve(value);
+            }
+          };
+          setTimeout(() => node.onload?.(), 0);
+        }
+        return result;
+      };
+    }
+  });
+  webviewWindows.push(h.window);
+  try {
+    h.post({ type: "body", body: "thread" });
+    h.post({ type: "capabilities", typography: { fontFamily: "Georgia", fontSize: 14 } });
+    h.post({ type: "userMessage", text: "draw" });
+    h.post({ type: "assistantStart" });
+    h.post({ type: "assistantChunk", text: "```mermaid\nflowchart TD\nA-->B\n```" });
+    h.post({ type: "assistantEnd" });
+    assert.ok(await h.until(() => finishFirst, 1000), "the first render is pending");
+
+    h.post({ type: "capabilities", typography: { fontFamily: "Georgia", fontSize: 20 } });
+    finishFirst();
+    assert.ok(await h.until(() =>
+      h.document.querySelector(".mermaid-diagram svg")?.dataset.fontSize === "20px", 1000
+    ), "the finished diagram uses the latest font");
+    assert.deepEqual(renderedSizes, ["14px", "20px"]);
+    assert.equal(h.errors().length, 0);
+  } finally {
+    finishFirst?.();
+  }
 });
 
 test("main.css binds root, code blocks, and UI metrics to scalable tokens without hardcoded pixel font sizes", () => {
