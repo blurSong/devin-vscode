@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.4] - 2027-01-01
+
+### Highlights
+- Keep Windows sessions available after restarting VS Code.
+
+### Under the hood
+- Preserve session records after empty, invalid or failed CLI listings.
+
 ## [0.17.3] - 2026-11-25
 
 ### Highlights
