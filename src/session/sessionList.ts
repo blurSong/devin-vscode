@@ -37,9 +37,8 @@ const LIST_CONCURRENCY = 4;
 // Membership is workspaceState (tracked ids); the CLI is only the source of
 // truth for existence and metadata. `devin list --format json` is exact-match
 // on cwd, so we query each distinct directory a tracked session was created in,
-// then keep only the tracked ids the CLI still returns. Ids whose directory was
-// queried successfully but no longer contains them are pruned; ids whose query
-// failed are left untouched so a transient CLI error never wipes the list.
+// then keep only the tracked ids the CLI still returns. Only nonempty successful
+// listings can establish absence. Failed or empty calls leave tracked ids alone.
 export async function listSessions(opts: ListOptions): Promise<ListResult> {
   if (!opts.trackedIds.length) {
     return { sessions: [], prunedIds: [] };
@@ -77,7 +76,7 @@ export async function listSessions(opts: ListOptions): Promise<ListResult> {
   const okDirs = new Set<string>();
   queried.forEach((res, i) => {
     const dir = dirList[i];
-    if (!res?.ok) {
+    if (!res?.ok || !res.sessions.length) {
       return;
     }
     okDirs.add(dir);
@@ -96,8 +95,7 @@ export async function listSessions(opts: ListOptions): Promise<ListResult> {
       sessions.push({ ...found, tracked: true });
       continue;
     }
-    // Absent: prune only if the directory we expected it in was queried
-    // successfully (so we know it is genuinely gone, not a failed call).
+    // Absent: prune only if its directory returned a usable, nonempty list.
     const cwd = opts.cwdById[id];
     const dirKnown = cwd ? okDirs.has(cwd) : okDirs.size === dirs.size;
     if (dirKnown) {
@@ -187,20 +185,24 @@ async function mapLimited<T, R>(items: T[], limit: number, run: (item: T) => Pro
 }
 
 function runList(cliPath: string, cwd: string, env?: NodeJS.ProcessEnv, timeoutMs = 15_000): Promise<RunResult> {
+  const spawnCwd = process.platform === "win32"
+    ? cwd.replace(/^[a-z]:/, (drive) => drive.toUpperCase())
+    : cwd;
   return new Promise((resolve) => {
     const cmd = cliCommand(cliPath, ["list", "--format", "json"]);
     execFile(
       cmd.file,
       cmd.args,
-      { cwd, env, windowsHide: true, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, shell: cmd.shell },
+      { cwd: spawnCwd, env, windowsHide: true, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, shell: cmd.shell },
       (err, stdout) => {
-        if (err && !stdout) {
+        if (err) {
           resolve({ ok: false, sessions: [] });
           return;
         }
         try {
           const parsed = JSON.parse(stdout) as DevinSession[];
-          resolve({ ok: true, sessions: Array.isArray(parsed) ? parsed : [] });
+          const ok = Array.isArray(parsed) && parsed.every((s) => s && typeof s.id === "string" && s.id.length > 0);
+          resolve({ ok, sessions: ok ? parsed : [] });
         } catch {
           resolve({ ok: false, sessions: [] });
         }

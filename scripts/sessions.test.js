@@ -9,6 +9,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
+const childProcess = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -72,6 +73,96 @@ test("an empty tracked list does not start the CLI", posixOnly, async () => {
 
   assert.deepStrictEqual(result, { sessions: [], prunedIds: [] });
   assert.strictEqual(fs.existsSync(log), false, "no CLI list process is needed");
+});
+
+test("an empty CLI listing preserves ids without preventing pruning in other directories", async (t) => {
+  t.mock.method(childProcess, "execFile", (_file, _args, options, done) => {
+    const rows = options.cwd === "/empty" ? [] : [
+      { id: "kept", short_id: "kept", working_directory: "/ready" }
+    ];
+    done(null, JSON.stringify(rows));
+  });
+
+  const result = await listSessions({
+    cliPath: "devin",
+    trackedIds: ["waiting", "kept", "gone"],
+    cwdById: { waiting: "/empty", kept: "/ready", gone: "/ready" },
+    folders: []
+  });
+
+  assert.deepStrictEqual(result.sessions.map((session) => session.id), ["kept"]);
+  assert.deepStrictEqual(result.prunedIds, ["gone"], "an empty directory answer cannot prove its sessions are gone");
+});
+
+test("an empty CLI listing also preserves ids with no saved directory", async (t) => {
+  t.mock.method(childProcess, "execFile", (_file, _args, _options, done) => done(null, "[]"));
+
+  const result = await listSessions({
+    cliPath: "devin",
+    trackedIds: ["saved"],
+    cwdById: {},
+    folders: ["/workspace"]
+  });
+
+  assert.deepStrictEqual(result, { sessions: [], prunedIds: [] });
+});
+
+for (const [name, stdout, error] of [
+  ["a failed CLI process with JSON output", '[{"id":"other"}]', new Error("CLI exited unsuccessfully")],
+  ["a JSON object instead of a session list", "{}"],
+  ["a session list with an invalid row", '[{"id":"other"},null]'],
+  ["a session list with an invalid id", '[{"id":42}]'],
+  ["invalid CLI JSON", "not json"]
+]) {
+  test(`${name} cannot prune tracked sessions`, async (t) => {
+    t.mock.method(childProcess, "execFile", (_file, _args, _options, done) => done(error || null, stdout));
+
+    const result = await listSessions({
+      cliPath: "devin",
+      trackedIds: ["saved"],
+      cwdById: { saved: "/workspace" },
+      folders: []
+    });
+
+    assert.deepStrictEqual(result, { sessions: [], prunedIds: [] });
+  });
+}
+
+test("CLI directory normalization changes only Windows drive letters and preserves lookup keys", async (t) => {
+  const command = t.mock.method(childProcess, "execFile", (_file, _args, options, done) => {
+    done(null, JSON.stringify([{ id: "kept", short_id: "kept", working_directory: options.cwd }]));
+  });
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  try {
+    for (const [os, cwd, expected] of [
+      ["win32", "e:\\Work\\Project", "E:\\Work\\Project"],
+      ["win32", "e:/Work/Project", "E:/Work/Project"],
+      ["win32", "E:\\Work\\Project", "E:\\Work\\Project"],
+      ["win32", "\\\\server\\Share\\Project", "\\\\server\\Share\\Project"],
+      ["linux", "e:project", "e:project"],
+      ["darwin", "/work/project", "/work/project"]
+    ]) {
+      Object.defineProperty(process, "platform", { value: os });
+      const cwdById = { kept: cwd, gone: cwd };
+      const result = await listSessions({
+        cliPath: "devin.exe",
+        trackedIds: ["kept", "gone"],
+        cwdById,
+        folders: []
+      });
+
+      const [file, args, options] = command.mock.calls.at(-1).arguments;
+      assert.strictEqual(file, "devin.exe");
+      assert.deepStrictEqual(args, ["list", "--format", "json"]);
+      assert.strictEqual(options.cwd, expected);
+      assert.strictEqual(options.shell, false);
+      assert.deepStrictEqual(cwdById, { kept: cwd, gone: cwd }, "stored directory keys stay unchanged");
+      assert.deepStrictEqual(result.sessions.map((session) => session.id), ["kept"]);
+      assert.deepStrictEqual(result.prunedIds, ["gone"], "pruning still matches the original stored directory");
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
 });
 
 test("a session the agent did not mention is pruned, unless it mentioned none at all", () => {
