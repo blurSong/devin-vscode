@@ -3441,9 +3441,14 @@ export class ChatController implements AcpHost {
           cwdById: this.store.cwds()
         });
         const { sessions: live, prunedIds } = await listing;
-        // A first turn may not have persisted yet. Keep live sessions and saved
-        // queues even when the agent does not list them.
-        for (const id of prunedIds) {
+        // A first turn may not have persisted yet. Recover saved queues for every
+        // unlisted id, even when an empty or failed listing cannot justify pruning.
+        const listedIds = new Set(live.map((session) => session.id));
+        const prunable = new Set(prunedIds);
+        for (const id of trackedAtStart) {
+          if (listedIds.has(id)) {
+            continue;
+          }
           let messages: MessageState;
           try {
             messages = await this.messageStore.load(id);
@@ -3456,7 +3461,7 @@ export class ChatController implements AcpHost {
           if (messages.queued.length) {
             this.store.setQueuePending(id, true);
           }
-          if (!held) {
+          if (!held && prunable.has(id)) {
             this.store.remove(id);
             void this.dropStaged(id);
             void this.messageStore.remove(id);
